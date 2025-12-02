@@ -72,7 +72,7 @@ class GeminiClient:
             for msg in session.history:
                 contents.append(types.Content(
                     role=msg["role"],
-                    parts=[types.Part.from_text(p) for p in msg["parts"]]
+                    parts=[types.Part.from_text(text=p) for p in msg["parts"]]
                 ))
             
             # Add current message with buffer (multimodal)
@@ -91,7 +91,7 @@ class GeminiClient:
                 
                 current_parts.append(types.Part.from_bytes(data=file_data, mime_type=mime_type))
             
-            current_parts.append(types.Part.from_text(text))
+            current_parts.append(types.Part.from_text(text=text))
             contents.append(types.Content(role="user", parts=current_parts))
 
             # System instruction for links
@@ -148,31 +148,43 @@ class GeminiClient:
 
     def generate_image(self, text):
         """
-        Generate image.
+        Generate image using generate_content API.
+        The image model returns inline image data in response.parts.
         """
         try:
-            # The user wants to use 'gemini-3-pro-image-preview'.
-            # Assuming it uses the same generate_images or generate_content API.
-            # If it's a text-to-image model, it might return an image in the response.
-            
-            response = self.client.models.generate_images(
+            # Use generate_content API for image generation models
+            response = self.client.models.generate_content(
                 model=self.image_model_name,
-                prompt=text,
-                config=types.GenerateImagesConfig(
-                    number_of_images=1,
-                    aspect_ratio="1:1", # or resolution=1k
-                    # resolution might not be a direct param, usually aspect_ratio + model capability
+                contents=[text],
+                config=types.GenerateContentConfig(
+                    temperature=self.image_config.get("temperature", 1.0),
+                    # Note: Some configs like aspect_ratio may not be available in GenerateContentConfig
+                    # They might need to be specified in the prompt or use different API
                 )
             )
             
-            if response.generated_images:
-                img = response.generated_images[0]
-                # Save to temp file
-                temp_path = os.path.join(os.path.dirname(__file__), "..", "logs", f"gen_{os.urandom(4).hex()}.png")
-                img.image.save(temp_path)
-                return {"type": "image", "content": temp_path}
-            else:
-                return {"type": "text", "content": "Failed to generate image."}
+            # Extract image from response parts
+            for part in response.parts:
+                if part.text is not None:
+                    # Model returned text explanation
+                    logging.info(f"Image generation note: {part.text}")
+                elif part.inline_data is not None:
+                    # Found the generated image
+                    image = part.as_image()
+                    
+                    # Ensure logs directory exists
+                    logs_dir = os.path.join(os.path.dirname(__file__), "..", "logs")
+                    if not os.path.exists(logs_dir):
+                        os.makedirs(logs_dir)
+                    
+                    # Save to temp file
+                    temp_path = os.path.join(logs_dir, f"gen_{os.urandom(4).hex()}.png")
+                    image.save(temp_path)
+                    logging.info(f"Image saved to: {temp_path}")
+                    return {"type": "image", "content": temp_path}
+            
+            # No image found in response
+            return {"type": "text", "content": "No image was generated in the response."}
 
         except Exception as e:
             logging.error(f"Error generating image: {e}")

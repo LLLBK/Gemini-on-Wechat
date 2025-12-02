@@ -8,7 +8,7 @@
     "top_p": 0.95
   },
   "image_model": {
-    "name": "gemini-3-pro-image-preview",
+    "name": "gemini-2.5-flash-image",
     "temperature": 1.0,
     "resolution": "1k",
     "max_output_tokens": 32768,
