@@ -1,0 +1,4 @@
+google-genai
+wcferry
+pillow
+requests
